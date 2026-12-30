@@ -34,11 +34,13 @@ def eye(c):
 
 def honed(c):
     """Polished gold with a ground edge on its broad sides, which the game shades to less than half: a bright line, a dark step inside
-    it, then strokes of the stone across the edge; elsewhere the polished gold with a rim."""
+    it, then strokes of the stone across the edge; elsewhere the polished gold with a rim. ``inlaid``: a part laid into its neighbours;
+    a side of it that does not cut is as dark as their broad sides look, or the step down to them would shine as a thread."""
     raw = c.raw
-    k, _ = raw.params["grow"]
-    if raw.params.get("corner"):
-        d = np.floor(np.min([raw.hi[a] - raw.p[:, a] if s > 0 else raw.p[:, a] - raw.lo[a] for a, s in enumerate(raw.params["corner"])], 0) * K.DENSITY)
+    k, sign = raw.params["grow"]
+    corner = np.broadcast_to(raw.params.get("corner", 0), 2) * 1                             # a point's square: two edges meet there
+    if corner.any():
+        d = np.floor(np.min([raw.hi[a] - raw.p[:, a] if s > 0 else raw.p[:, a] - raw.lo[a] for a, s in enumerate(corner)], 0) * K.DENSITY)
     else:
         d = outward(raw)[1]
     along = np.floor(raw.p[:, 1 - k] * K.DENSITY)
@@ -49,6 +51,8 @@ def honed(c):
         if line:
             rgb[d < line], rgb[d < 1], rgb[d == line] = HONED
         return rgb, 255, T.none(raw)
+    if raw.params.get("inlaid") and max(raw.n[k] * sign, raw.n[:2] @ corner) < .5:
+        return M.ramp(GILT, .35 + .3 * v) * .42, 255, T.none(raw)
     rgb = M.ramp(GILT, v + .22)
     rgb[M.emin(raw) == 0] = HONED[0]
     return rgb, 255, T.none(raw)
@@ -56,6 +60,7 @@ def honed(c):
 
 SHADERS = dict(S.SHADERS, eye=eye, gilt=K.recoloured(whet, T.STEEL, GILT), honed=honed)
 LINE = (20, 10, 32)
+FLUSH = np.sin(22.5 * K.RAD)                                   # a point's square whose corners lie on the edges of its slats
 LIT = dict(light=True)
 
 
@@ -104,7 +109,7 @@ def horn(P, q, deg, L, w, z, name):
         slat(P, q, deg, (a * (L if i else 1), b * L), (-w * f / 2, w * f / 2), (8 - z * f, 8 + z * f), "gold", name=name, grow=None)
 
 
-def arc(P, q, segs, w, z, stage, icon, name, gap=0.0, mat="gilt"):
+def arc(P, q, segs, w, z, stage, icon, name, gap, mat):
     """A cutting edge of polished gold from ``q`` upward, ``segs`` = [(length, deg)], ``w`` wide, its light line outward (-X). From
     stage IV a line of the rods' light runs along it. ``gap``: how far it stands off. Returns its upper end."""
     q = np.array([q[0] - gap, q[1], 8.0])
@@ -118,9 +123,9 @@ def arc(P, q, segs, w, z, stage, icon, name, gap=0.0, mat="gilt"):
     return q
 
 
-def barb(P, tip, deg, length, w, z, mat, name, **kw):
+def barb(P, tip, deg, length, w, z, mat, name, square, **kw):
     """``K.point`` for any multiple of 45 degrees: two slats that run back 22.5 degrees to either side of ``deg`` and a square before
-    them whose foremost corner is the ``tip``; each part has texels of its own."""
+    them whose foremost corner is the ``tip``, half its diagonal ``square`` widths; each part has texels of its own."""
     c, s = np.cos(22.5 * K.RAD), np.sin(22.5 * K.RAD)
     tip = np.array([tip[0], tip[1], 8.0])
     root = tip + way(deg) * w * (c - s)
@@ -130,11 +135,11 @@ def barb(P, tip, deg, length, w, z, mat, name, **kw):
         a = 0 if along[0] else 1
         out = 1 if (along[a] > 0) == (side < 0) else -1
         slat(P, root, g, (w, length), (0, w) if side > 0 else (-w, 0), (z[0] + t, z[1] - t), mat, grow=(1 - a, out if a else -out),
-             name=name + " b" * (side < 0), **kw)
-    r, ang = .6 * w, 0 if deg % 90 else 45                         # the square lies straight for a slanting point
+             name=name + " b" * (side < 0), inlaid=True, **kw)
+    r, ang = square * w, 0 if deg % 90 else 45                         # the square lies straight for a slanting point
     at = way(deg - ang)
     P.mid(tip - way(deg) * r, (r * 2 ** .5, r * 2 ** .5, z[1] - z[0] - .16), mat, ang=ang, name=name + " tip", grow=(1, 1 if at[1] > 0 else -1),
-          corner=(1 if at[0] > 0 else -1, 1 if at[1] > 0 else -1), **{**kw, "rise": (.5, 1)})
+          corner=(1 if at[0] > 0 else -1, 1 if at[1] > 0 else -1), inlaid=True, **{**kw, "rise": (.5, 1)})
 
 
 # ============================================================================================ the sword
@@ -148,6 +153,7 @@ def sword(stage, state, icon=False):
     X = Z = 8.0
     n = stage - 1
     pick = lambda model, flat: flat if icon else model
+    gilt = pick("honed", "gilt")
     # ---- the pommel, the grip
     foot(P, -3.5, stage, 2.0, 1.6)
     P.box((X - 1.0, -2.7, Z - 1.0), (X + 1.0, -2.1, Z + 1.0), "gold", name="pommel band", band=True)
@@ -173,7 +179,7 @@ def sword(stage, state, icon=False):
     top = rows[2][0] + L
     for i, (y, w) in enumerate(rows):
         half.box((X + .3, y, Z - .6), (X + w, y + L, Z + .6), "plate", name=f"storey{i}", rim=pick(1, 0), bright=.62, inlay=False)
-        half.box((X + w - .15, y + .05, Z - .24), (X + w + .5, y + L - .05, Z + .24), "gilt", name=f"edge{i}", grow=(0, 1), rise=(.2, 1))
+        half.box((X + w - .15, y + .05, Z - .24), (X + w + .5, y + L - .05, Z + .24), gilt, name=f"edge{i}", grow=(0, 1), rise=(.2, 1))
         if stage >= 4:
             half.box((X + w + .3, y + .3, Z - .34), (X + w + pick(.62, .8), y + L - .3, Z + .34), "seam", name=f"edge light{i}", tone=.5, open=True, **LIT)
         if i:
@@ -196,7 +202,7 @@ def sword(stage, state, icon=False):
     for i, (y, long) in enumerate(((y0, lit),) if not gap else [(y, L) for y, w in rows]):
         for s in (1, -1):
             away = "north" if s > 0 else "south"
-            z = sorted((Z + s * .45, Z + s * .68))
+            z = sorted((Z + s * (.3 if gap else .45), Z + s * .68))      # as far as the light within
             P.box((X - pick(.26, .5), y, z[0]), (X + pick(.26, .5), y + long, z[1]), "rod", name=f"light{i}", grow=(1, -1), rise=(.8 * (1 - (i + 1) / 3), .8 * (1 - i / 3)) if gap else (0, .8),
                   drop=(away,), **LIT)
     # ---- the point: polished gold, a lozenge of purpur let into it
@@ -204,8 +210,9 @@ def sword(stage, state, icon=False):
     P.box((X - 1.2 * k - .72, base - .25, Z - .85), (X + 1.2 * k + .72, base + .25, Z + .85), "gold", name="crown", band=True)
     if gap:
         P.box((X - 1.45 * k, top - .2, Z - .72), (X + 1.45 * k, top + .12, Z + .72), "gold", name="broken top")
-    K.point(P, (X, tip), 0, (3.9, 4.3, 4.7, 4.9, 4.9)[n], 1.3 * k, (Z - .34, Z + .34), "gilt", "tip", fine=.6, rise=(0, 1))
-    P.box((X - .62, base, Z - .24), (X + .62, tip - 1.55, Z + .24), "gilt", name="tip core", grow=(1, 1), rise=(0, .4), line=0)
+    K.point(P, (X, tip), 0, (3.9, 4.3, 4.7, 4.9, 4.9)[n], 1.3 * k, (Z - .34, Z + .34), gilt, "tip", fine=.6, square=pick(FLUSH, .6), rise=(0, 1),
+            line=pick(2, 1), inlaid=True)
+    P.box((X - .62, base, Z - .24), (X + .62, tip - 1.55, Z + .24), gilt, name="tip core", grow=(1, 1), rise=(0, .4), line=0, inlaid=True)
     P.mid((X, base + 1.55 * k, Z), (1.4 * k, 1.4 * k, .76), "purpur", ang=45, name="tip inlay")
     gem(P, 3.75, 1.3, stage)
     return P.named()
@@ -232,12 +239,12 @@ def battleaxe(stage, state, icon=False):
     X = Z = 8.0
     n = stage - 1
     pick = lambda model, flat: flat if icon else model
+    gilt = pick("honed", "gilt")
     C, k = (12.6, 13.5, 14.4, 14.5, 14.3)[n], (.84, .92, 1, 1, 1)[n]
     haft(P, -5.4, 5.2, C + 1.2, stage)
     for i, y in enumerate((C - 6.4, C - 4.6)):
         P.box((X - 1.05, y, Z - 1.05), (X + 1.05, y + .5, Z + 1.05), "gold", name="haft band", share="haft band", band=True)
     # ---- one blade
-    mat = pick("honed", "gilt")
     for i, (a, b, h) in enumerate(STOREYS):
         half.box((X - b * k, C - h * k, Z - .62 + .05 * i), (X - a * k + .1, C + h * k, Z + .62 - .05 * i), "plate", name=f"storey{i}", rim=pick(1, 0), bright=.62,
                  inlay=False)
@@ -246,7 +253,7 @@ def battleaxe(stage, state, icon=False):
     rise, reach = sum(L * np.cos(a * K.RAD) for L, a in FLARE) / 2, sum(L * np.sin(a * K.RAD) for L, a in FLARE[:2])
     gap = pick(.8, .7) if stage >= 5 else 0
     start = np.array([X - (8.1 - reach) * k, C - rise * k])
-    end = arc(half, start, [(L * k, a) for L, a in FLARE], 2.05 * k, .42, stage, icon, "edge", gap, mat)
+    end = arc(half, start, [(L * k, a) for L, a in FLARE], 2.05 * k, .42, stage, icon, "edge", gap, gilt)
     if gap:
         for i, y in enumerate((2.3, 0, -2.3)):
             half.box((X - 7.4 * k, C + y - .22, Z - .22), (X - 6.2 * k, C + y + .22, Z + .22), "rod", name="bridge", share="bridge", drop=("east", "west"), grow=(0, -1), rise=(.2, .6), **LIT)
@@ -254,9 +261,9 @@ def battleaxe(stage, state, icon=False):
     def spike(q, deg, long, name):
         e = 1 if not deg else -1
         tip = np.array([q[0] + pick(.75, .5), q[1] + e * (long * .92 - 1.1)])
-        barb(half, tip, deg, long, .95, (Z - .54, Z + .54), mat, name, rise=(.1, 1), line=pick(2, 1))
-        half.box((tip[0] - long * .2, min(tip[1] - e * long * .92, tip[1] - e * 1.45), Z - .46), (tip[0] + long * .2, max(tip[1] - e * long * .92, tip[1] - e * 1.45), Z + .46), mat,
-                 name=name + " core", grow=(1, e), rise=(0, .4), line=0)
+        barb(half, tip, deg, long, .95, (Z - .54, Z + .54), gilt, name, pick(FLUSH, .6), rise=(.1, 1), line=pick(2, 1))
+        half.box((tip[0] - long * .2, min(tip[1] - e * long * .92, tip[1] - e * 1.45), Z - .46), (tip[0] + long * .2, max(tip[1] - e * long * .92, tip[1] - e * 1.45), Z + .46), gilt,
+                 name=name + " core", grow=(1, e), rise=(0, .4), line=0, inlaid=True)
 
     if stage >= 2:
         spike(end, 0, (0, 2.6, 3.1, 3.6, 3.6)[n], "horn")
@@ -265,8 +272,8 @@ def battleaxe(stage, state, icon=False):
     if stage >= 4:
         q = start + way(FLARE[0][1])[:2] * FLARE[0][0] * k * .8 - np.array([gap, 0])
         out = pick(2.7, 3.0)
-        barb(half, q + way(135)[:2] * out, 135, 3.5, .95, (Z - .505, Z + .505), mat, "outer spur", rise=(.1, 1), line=pick(2, 1))
-        slat(half, tuple(q), 135, (-.9, out - .9), (-.6, .6), (Z - .325, Z + .325), mat, name="outer spur core", rise=(0, .4), line=0)
+        barb(half, q + way(135)[:2] * out, 135, 3.5, .95, (Z - .505, Z + .505), gilt, "outer spur", pick(FLUSH, .6), rise=(.1, 1), line=pick(2, 1))
+        slat(half, tuple(q), 135, (-.9, out - .9), (-.6, .6), (Z - .325, Z + .325), gilt, name="outer spur core", rise=(0, .4), line=0, inlaid=True)
     if stage >= 3:
         lamp(half, (X - 3.85 * k, C + 2.3 * k, Z), 0, (0, 0, 1.0, 1.2, 1.2)[n], pick(.78, .95), "lamp0")
     P.extend(half.named())
@@ -303,6 +310,7 @@ def multitool(stage, state, icon=False):
     X = Z = 8.0
     n = stage - 1
     pick = lambda model, flat: flat if icon else model
+    gilt = pick("honed", "gilt")
     C, k = (12.2, 13.0, 13.8, 14.0, 14.0)[n], (.86, .93, 1, 1, 1)[n]
     haft(P, -4.6, 5.2, C, stage, .66)
     if stage < 4:
@@ -329,7 +337,7 @@ def multitool(stage, state, icon=False):
     other, gap = Parts(), .9 if stage >= 5 else 0
     slat(other, (X, C, Z), 90, (1.8, pick(6.2, 6.9) * k), (-1.05 * k, 1.05 * k), (Z - .7, Z + .7), "plate", name="axe", rim=pick(1, 0), bright=.62, grow=None)
     arc(other, (X - pick(5.2, 5.9) * k, C - 4.1 * k), [(L * k, a) for L, a in ((2.4, 45), (1.1, 22.5), (2.7, 0), (1.1, -22.5), (2.4, -45))], pick(1.5, 1.7) * k, .4,
-        stage, icon, "axe edge", gap)
+        stage, icon, "axe edge", gap, gilt)
     if gap:
         for y in (-.6, .6):
             other.box((X - 7.2, C + y - .2, Z - .2), (X - 6.0, C + y + .2, Z + .2), "rod", name="axe bridge", share="axe bridge", drop=("east", "west"), grow=(0, -1), rise=(.2, .6), **LIT)
@@ -339,11 +347,12 @@ def multitool(stage, state, icon=False):
     top = y + 3.8 * k
     P.box((X - .7, C + 1.7, Z - .7), (X + .7, y + .3, Z + .7), "core", name="neck")
     P.box((X - w / 2 - .25, y, Z - .8), (X + w / 2 + .25, y + .6, Z + .8), "gold", name="shoulder", band=True)
-    P.box((X - w / 2, y + .5, Z - .3), (X + w / 2, top, Z + .3), "plate", name="spade", rim=pick(1, 0), bright=.62)
+    P.box((X - w / 2, y + .5, Z - .3), (X + w / 2, top, Z + .3), "plate", name="spade", rim=pick(1, 0), bright=.62, drop=() if gap else ("up",))
     if gap:
         for x in (-1.3, 1.3):
             P.box((X + x - .2, top - .1, Z - .16), (X + x + .2, top + gap + .2, Z + .16), "rod", name="spade bridge", share="spade bridge", drop=("up", "down"), rise=(.2, .6), **LIT)
-    blade(P, X, top - .1 + gap, w, 1.3 * k, 1.2 * k, (Z - .24, Z + .24), "gilt", "spade edge", rise=(.3, 1), line=2)
+    blade(P, X, top - pick(0, .1) + gap, w, 1.3 * k, (1.2 if gap or icon else 1.69) * k, (Z - .27, Z + .27), gilt, "spade edge", rise=(.3, 1), line=2)
+    P[-3].drop |= {"west", "east"}                                # the straight piece's ends lie in the cut corners
     if stage >= 4:
         P.box((X - w / 2 + .1, top - .35 + gap * 1.2, Z - .4), (X + w / 2 - .1, top + .05 + gap * 1.2 + pick(0, .3), Z + .4), "seam", name="spade light", tone=.5, **LIT)
     return P.named()
@@ -359,7 +368,7 @@ def multitool_display(stage):
 STAGES = (1, 2, 3, 4, 5)
 IDLE = ("idle",)
 KINDS = {
-    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE),
-    "battleaxe": dict(states=IDLE, make=battleaxe, display=battleaxe_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE),
-    "multitool": dict(states=IDLE, make=multitool, display=multitool_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE),
+    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE, flush=True),
+    "battleaxe": dict(states=IDLE, make=battleaxe, display=battleaxe_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE, flush=True),
+    "multitool": dict(states=IDLE, make=multitool, display=multitool_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE, flush=True),
 }

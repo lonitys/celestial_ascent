@@ -16,12 +16,13 @@ from titan_melee import way
 
 def night(c):
     """The disc of the moon, night sky in its light: blue where the lit edge is near, dark within; no rim, so that its pieces are
-    one. ``deep``: how far from the edge the element begins and ends, in units."""
+    one; their narrow sides are as dark as the broad ones look, or the steps between them would shine as threads. ``deep``: how far from
+    the edge the element begins and ends, in units."""
     a, b = c.params["deep"]
     d = a + (b - a) * T.rise(c, *c.params["grow"])
     broad = abs(c.n[2]) > .5
-    v = .30 + .42 * np.exp(-np.maximum(d, 0) / 1.1) + (fbm(c.p, 1.0, 2, 31) - .5) * .10 + (hash3(c.i, c.j, c.index, 7) - .5) * .07 - (0 if broad else .10)
-    rgb = M.ramp(NAVY, np.clip(v, .05, .95))
+    v = .30 + .42 * np.exp(-np.maximum(d, 0) / 1.1) + (fbm(c.p, 1.0, 2, 31) - .5) * .10 + (hash3(c.i, c.j, c.index, 7) - .5) * .07
+    rgb = M.ramp(NAVY, np.clip(v, .05, .95)) * (1 if broad else .42)
     if broad and min(c.tw, c.th) >= 2:
         u = hash3(c.i, c.j, c.index, 23)
         rgb[u > .965] = (126, 146, 214)
@@ -346,7 +347,8 @@ def multitool(stage, state, icon=False):
     for i, g in enumerate((-67.5, -45, -22.5, 0, 22.5, 45, 67.5)):
         t = .03 * (i % 2)
         slat(P, tuple(c), g, (r * .5, r), (-wide / 2, wide / 2), (Z - .28 + t, Z + .28 - t), "night", name=f"half moon{i}", deep=(r * .5, 0))
-        slat(P, tuple(c), g, (r - .15, r + .45), (-wide / 2 - .1, wide / 2 + .1), (Z - .155 + t, Z + .155 - t), name=f"rim{i}", grow=None, share=f"rim{i % 2}", **rim)
+        slat(P, tuple(c), g, (r - .15, r + .45), (-wide / 2 - .1, wide / 2 + .1), (Z - .155 + t, Z + .155 - t), name=f"rim{i}", grow=None, share=f"rim{i % 2}",
+             drop=("up",) if abs(g) > 60 else ("west", "east"), **rim)      # the ends that lie in the next piece
     if stage >= 3:
         inlay(P, (X, y + 2.4 * k), .36, 1.3, "spade star")
     if gap:
@@ -365,7 +367,7 @@ def multitool_display(stage):
 STAGES = (1, 2, 3, 4, 5)
 IDLE = ("idle",)
 KINDS = {
-    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE),
-    "battleaxe": dict(states=IDLE, make=battleaxe, display=battleaxe_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE),
-    "multitool": dict(states=IDLE, make=multitool, display=multitool_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE),
+    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE, flush=True),
+    "battleaxe": dict(states=IDLE, make=battleaxe, display=battleaxe_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE, flush=True),
+    "multitool": dict(states=IDLE, make=multitool, display=multitool_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), line=LINE, flush=True),
 }
