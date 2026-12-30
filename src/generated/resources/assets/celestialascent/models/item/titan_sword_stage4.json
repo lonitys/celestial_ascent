@@ -1,7 +1,33 @@
 {
-  "parent": "minecraft:item/handheld",
+  "base": {
+    "parent": "celestialascent:item/weapon3d/titan_sword/4_idle",
+    "children": {
+      "body": {
+        "parent": "celestialascent:item/weapon3d/titan_sword/4_idle"
+      },
+      "glow": {
+        "parent": "celestialascent:item/weapon3d/titan_sword/4_idle_glow",
+        "render_type": "celestialascent:weapon_glow"
+      }
+    },
+    "item_render_order": [
+      "body",
+      "glow"
+    ],
+    "loader": "neoforge:composite"
+  },
+  "gui_light": "front",
+  "loader": "neoforge:separate_transforms",
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "celestialascent:item/weapons/titan_sword_4",
+        "layer1": "celestialascent:item/weapons/titan_sword_gem_4"
+      }
+    }
+  },
   "textures": {
-    "layer0": "celestialascent:item/weapons/titan_sword_4",
-    "layer1": "celestialascent:item/weapons/titan_sword_gem_4"
+    "particle": "celestialascent:item/weapon3d/titan_sword_4"
   }
 }

@@ -72,7 +72,7 @@ Each tier has a **sword**, a **battleaxe** (a real axe: disables shields, strips
 | Void | 12 / 14 / 10 | 13 | 4,400 | Void Infuser: 8 Void Essence + 8 Stardust |
 | Ascendant | 14 / 16 / 12 | 15 | unbreakable | Ascension Altar: Primordial Core + Star Core + 16 Void Essence |
 
-Weapons **evolve** like armor (resonance from kills with the weapon in your main hand, 2 per ore for multitools; the same station materials as the tier's armor evolution). Each stage adds 1 damage (multitool: 1 mining speed), strengthens the ability and changes the sprite.
+Weapons **evolve** like armor (resonance from kills with the weapon in your main hand, 2 per ore for multitools; the same station materials as the tier's armor evolution). Each stage adds 1 damage (multitool: 1 mining speed), strengthens the ability and changes the look: every weapon is a 3D model of its own at each of its five stages.
 
 - **Titan** (by element): Frost Slowness II 3/4/5 s · Tide +1/1.5/2 knockback and +2 damage in water or rain · Storm 20% chance to arc to 2/3/4 enemies for 30/40/50% · Magma fire 4/6/8 s
 - **Imperial:** Ender Strike, right-click to dash 6/8/10 blocks to the enemy you look at and strike (cooldown 8/7/6 s)

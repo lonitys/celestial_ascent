@@ -5678,3 +5678,47 @@ burst does not grow with either while the shot does: an Ascendant V bow and cros
 - **The art:** the byte proof (`regen_all.sh`, its 19 generators each `exit 0`, then runData) left all 2204 hashed files identical.
 - **The preview jar:** `./gradlew jar -Pmod_version=2.0.0-preview16` built `celestialascent-2.0.0-preview16.jar` (20,833,814 bytes; its `neoforge.mods.toml` says version 2.0.0-preview16 and names `celestialascent.mixins.json`), with notes for the user in German. `gradle.properties` is unchanged.
 - **A start with the finished jar** outside the development setup: a scratch NeoForge 21.1.219 server with this jar and GeckoLib 4.9.3 alone opened a world made in preview15 without one line at ERROR. Every piece in it kept its stage, perks, sockets, resonance, name and enchantments, in a chest, a shulker box and a bundle alike. An Ascendant crossbow at V with four perks and three splitters, a Titan bow and a Void bow in a shulker box read back whole; a skeleton held a Stellar bow; the First Ascendant was summoned and killed; `stop` ended the server with exit code 0. The log shows both crossbow mixins going in. The client side (models, shader packs, the arrow's payload) ran in the development client only.
+
+## D2: The melee weapons' looks (the arsenal, part two)
+
+Spec: `docs/superpowers/specs/2026-12-28-arsenal-d2-melee-3d-design.md`. How a look is made: `LANE-GUIDE.md` §3.19, for a port: `docs/ports/PORTING.md`, "The melee weapons (D2)".
+
+**Looks only.** The fifteen swords, battleaxes and multitools have 3D models and new icons at each of their five stages. No damage, speed, reach, ability, recipe, text or save format changed: every number above stands as it was. `ItemModelGen`, the tint in `WeaponsClient` and the moment the hand dips for another look are all of the game's code that D2 touched.
+
+### Sizes
+
+- **In the hand** a weapon stands where vanilla's netherite tool of its kind does. A block is 16 units: the Titan sword goes from 24 at stage I to 30 at V. Swords and battleaxes grow by about a quarter from I to V, the multitools less (the Titan's 17 %).
+- **At rest** no weapon comes nearer to the crosshair than vanilla's (measured at 1600 × 900: 478 to 560 pixels, vanilla's sword 493, axe 517, pickaxe 478).
+- **In a swing** the crosshair is hidden for 0 to 10.5 % of the time, vanilla's own tools for 4.0 (sword), 6.2 (axe) and 9.0 % (pickaxe). The most above vanilla's is the Ascendant battleaxe at V, 4.3 points; five were allowed.
+
+### Budget
+
+Elements / faces of a stage, body and glow together. Allowed are 125 / 650 from I to IV and 140 / 720 at V, as for the bows; the most used is 110 / 551 and 129 / 589.
+
+| | I | II | III | IV | V |
+|---|---|---|---|---|---|
+| Titan sword | 52/266 | 59/332 | 59/392 | 82/521 | 84/563 |
+| Titan battleaxe | 29/159 | 39/216 | 48/299 | 61/377 | 68/437 |
+| Titan multitool | 27/147 | 32/169 | 33/175 | 48/291 | 50/308 |
+| Imperial sword | 45/212 | 45/212 | 49/230 | 67/322 | 95/501 |
+| Imperial battleaxe | 39/192 | 45/226 | 57/282 | 80/414 | 89/456 |
+| Imperial multitool | 38/195 | 36/180 | 36/179 | 47/244 | 61/320 |
+| Stellar sword | 58/290 | 72/368 | 86/432 | 110/551 | 114/589 |
+| Stellar battleaxe | 62/294 | 62/296 | 72/355 | 79/390 | 88/447 |
+| Stellar multitool | 83/383 | 84/386 | 90/415 | 103/483 | 115/559 |
+| Void sword | 47/248 | 51/270 | 56/292 | 84/390 | 98/466 |
+| Void battleaxe | 33/181 | 40/209 | 54/278 | 67/338 | 77/417 |
+| Void multitool | 40/193 | 40/191 | 45/204 | 66/274 | 82/371 |
+| Ascendant sword | 64/290 | 74/339 | 85/399 | 106/502 | 120/582 |
+| Ascendant battleaxe | 78/345 | 80/363 | 92/413 | 107/467 | 129/551 |
+| Ascendant multitool | 32/161 | 36/178 | 39/190 | 48/222 | 52/243 |
+
+One texture of 128 × 128 a stage and a weapon, icons of 32 × 32.
+
+### Known limits
+
+- **In the first person at rest** the picture's edge cuts what stands far out: the Imperial battleaxe's outer blade, the loose teeth of the Titan sword at V. In a swing they come into the picture.
+- **Under BSL by day** faces that are nearly white in their texture burn out: the Stellar edges, part of the Titan's frost.
+- **The multitool's crystals** keep the set's own light, the Titan's a white one: a multitool takes no element.
+- **The Void multitool's icons** at II and III differ only mildly.
+- **Other players' hands** were seen in one client with players added to its world, not with a second client on a server. Shader packs besides BSL and other game versions were not tried with these fifteen; they use the bows' glow, whose limits stand under D1.

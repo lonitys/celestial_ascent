@@ -1,0 +1,16 @@
+{
+"textures":{"t":"celestialascent:item/weapon3d/void_multitool_1","particle":"celestialascent:item/weapon3d/void_multitool_1"},
+"display":{
+  "thirdperson_righthand":{"rotation":[0.0,-90.0,10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "thirdperson_lefthand":{"rotation":[0.0,90.0,-10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "firstperson_righthand":{"rotation":[119.76,-78.59,99.17],"translation":[2.12,2.42,0.88],"scale":[0.52,0.52,0.52]},
+  "firstperson_lefthand":{"rotation":[-60.24,78.59,80.83],"translation":[2.12,2.42,0.88],"scale":[0.52,0.52,0.52]},
+  "ground":{"rotation":[0,0,-45],"translation":[0.24,0.74,0.0],"scale":[0.42,0.42,0.42]},
+  "head":{"rotation":[0,180,-45],"translation":[0,13,7],"scale":[1,1,1]},
+  "fixed":{"rotation":[0,180,-45],"translation":[-0.46,0.46,0.0],"scale":[0.82,0.82,0.82]}
+},
+"elements":[
+  {"from":[7.685,11.166,7.7],"to":[8.315,13.834,8.3],"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[4.375,5.5,4.75,5.75],"texture":"#t"},"down":{"uv":[4,5.5,4.375,5.75],"texture":"#t"},"north":{"uv":[6,0,5.625,1.375],"texture":"#t"},"south":{"uv":[5.625,0,6,1.375],"texture":"#t"},"west":{"uv":[7.75,0,8,1.375],"texture":"#t"},"east":{"uv":[7.5,0,7.75,1.375],"texture":"#t"}}},
+  {"from":[7.3,11.601,7.55],"to":[8.7,13.399,8.45],"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[6.875,5,7.625,5.5],"texture":"#t"},"down":{"uv":[9.5,4.75,10.25,5.25],"texture":"#t"},"north":{"uv":[12,2.375,11.25,3.25],"texture":"#t"},"south":{"uv":[11.25,2.375,12,3.25],"texture":"#t"},"west":{"uv":[7.5,2.25,8,3.125],"texture":"#t"},"east":{"uv":[7.5,1.375,8,2.25],"texture":"#t"}}}
+]
+}

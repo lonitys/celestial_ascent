@@ -1118,8 +1118,7 @@ The art toolkit (`tools/art/`):
 - `tools/art/armor/plane_scan.py` holds the one-sided-plane check, the coplanar check (a stage IV/V pair moving as one, planes within 0.05 px: a failure), the leg/boot pairs (a failure where both faces have texels in the overlap, else a warning) and the rest-pose warnings (head, body and legs lined up as a player standing still holds them); stage I–III's own pairs are frozen;
 - armorlib's `nudge` and `grow` move a cube or add to its inflate in the export only (the painter paints it as built, so no texel moves); `common_geo.mirror_params` mirrors a nudge for a part's other side, and `check_mirrored` (run as the module loads) checks the mirrored helpers stay symmetric;
 - `mats.rim_line(lit, spark)` draws the stage V glow lines (a line cube over a part; its `edges`, `caps`, `faces`), `mats.edge_glow` a border on a part's own faces;
-- `gen_weapons.check_ornaments` checks each tier ornament by where its pixels land, not by how many change: stage III's ornament still drawn at IV and V, every spot a later stage adds landing on a pixel;
-- `tools/art/build_all.validate()` checks every `fx_*` texture's size (a square power of two, a multiple of 16), as the block atlas needs.
+- `tools/art/build_all.validate()` checks every `fx_*` texture's size (a square power of two, a multiple of 16), as the block atlas needs. A generator that writes palette PNGs (`elkit.write_png`) needs `check_png` told so: it wants RGBA otherwise.
 
 ### 3.18 Evolution 2.0, part two (C2: `evolution/perk/`, `evolution/socket/`, `evolution/build/`, the station's tabs)
 
@@ -1233,16 +1232,26 @@ Testing it:
 - The bench: `RangedBenchTests` (`./gradlew runGameTestServer -Pbench -PtestOnly='^bench_ranged_'`).
 - The client has no GameTest. Whoever touches a look runs the `d1_*` showcase frames (`CA_RANGED_SET=<set>` picks the set), and once with a shader pack.
 
-Adding a weapon model:
-- `tools/art/weapons3d/<set>.py` gives `STAGES`, `SHADERS` (material to colours and what glows) and `KINDS` (for each kind `states`, `make(stage, state, icon)`, `display(stage)`, `up`, `icons`, `yaw`, `fill`, `line` for the icon's outline). `elkit.py` has the parts: `box`, `mid`, `limb`, `line`, `spike`, `decal`, `mirror`, `twin`.
-- Its name goes into `SETS` in `build.py`; then `python tools/art/weapons3d/build.py <set>` and `./gradlew runData`. The geometry, the texture, the icons, the overrides and the tests follow from the files. `runData` stops, and `WeaponLookTests` fails, for a set that is not whole.
+How a weapon's look is made (all 25: D1's bows and crossbows, D2's swords, battleaxes and multitools):
+- **One route for all.** `tools/art/weapons3d/<set>.py` draws a set's bow and crossbow, `<set>_melee.py` its sword, battleaxe and multitool. Each gives `STAGES`, `SHADERS` (material to colours and what glows) and `KINDS` (for each kind `states`, `make(stage, state, icon)`, `display(stage)`, `up`, `icons`, `yaw`, `fill`, `line` for the icon's outline). A melee weapon has the state `idle` alone. `elkit.py` has the parts: `box`, `mid`, `limb`, `line`, `spike`, `decal`, `mirror`, `twin`, `point`.
+- Then `python tools/art/weapons3d/build.py <set>` and `./gradlew runData`. The geometry, the texture, the icons (32 by 32, drawn from the model; no sprite is painted by hand any more), the overrides and the tests follow from the files. `runData` stops, and `WeaponLookTests` fails, for a weapon that is not whole. A new set's name goes into `SETS` in `build.py`.
 - The budget: 125 elements and 650 faces a state, 140 and 720 at stage V, body and glow together. The build tool refuses more.
 - Faces of neighbouring parts stand 0.05 or more apart, or they flicker. What only glows needs something solid inside, since the body alone has to be a whole weapon.
-- Only the Titan's parts take the element's tint. A crystal of another set gets `tint=None`.
+- Only the Titan's parts take the element's tint, on every weapon but the multitool, which has none. A crystal of another set gets `tint=None`.
 - New parts go at the end of the list: the noise follows a part's place, and an accepted stage would change its grain.
 - Where a description disagrees with the set's existing weapons and armour, those win.
 - The geometry files keep LF (`.gitattributes`), so a rebuild compares byte by byte.
 - Save pictures with `elkit.write_png`: a palette where that is smaller and reads back the same. The geometry has no `name`: the game drops it, and only Blockbench shows it.
+
+What the melee weapons taught:
+- **In the hand** `elkit.held(quads, display, t=...)` draws the first person at any moment of vanilla's swing, `HANDHELD` is vanilla's own pose beside it. At rest nothing comes nearer to the crosshair than vanilla's netherite tool, and in a swing the crosshair is hidden for at most about five points of it longer.
+- **The broad side that faces the player at rest is shaded to 0.39.** A gold that is right on a rim is a flat brown there: it wants a line in a light, saturated gold, one dark step beside it and the rest darker (`honed` in `imperial_melee.py`). Pale yellow turns to khaki.
+- **A curve or a bend is made of straight pieces.** Each ends at the joint: one that runs past it shows its end face as a line or a dark corner on the lit edge. Look for such lines close up, at every joint. `flush=True` in a weapon's `KINDS` leaves out end faces that lie inside their neighbour (`Sheet.flush`); look at the weapon from all sides afterwards. It is off where it gains nothing or would let one look through: the Titan and Void battleaxes, the Void and Ascendant multitools, the bows and crossbows. The rule spares the ends of a wide bend, which only touch there; the Void battleaxe drops four of them itself (`drop`).
+- **A narrow side that does not cut** is lit while the broad sides are at 0.39, so a step of a tenth of a unit shines as a thread: paint it as dark as the broad side looks (`inlaid` in `whet` and `honed`, `night` in `stellar_melee.py`).
+- `point` is right for 0, 90, 180 and 270 degrees only. For a slanting point see `barb` in `imperial_melee.py`.
+- **Icons:** what must be seen at 1x has to change the outline. More light inside the shape did not tell III from IV, a pair of spurs did. A star needs thin rays, or eight points become a disc.
+- **To compare the sets,** the showcase lays them side by side: `d2_sets_*` (`client/MeleeGallery`: all 25 at V, the fifteen at every stage, in frames from both sides, on armour stands, in mobs' and other players' hands, by day and by night). `d2_row_*` alone shows an empty wall, since `d2_family` puts up its frames: run both.
+- **The gallery's frames** (`ca_d2_*`) are the other steps of `MeleeGallery`, made like D1's in `RangedGallery`, whose places, light and camera it uses. Two are named otherwise than their step: `icons` is `d2_inventory` (`d2_icons` is taken), `bsl_worn_void` is `d2_worn_void_day`. A step that changes the time of day waits 30 ticks: the client hears of it every 20.
 
 ---
 
